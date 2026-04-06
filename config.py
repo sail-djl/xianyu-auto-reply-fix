@@ -116,10 +116,14 @@ AUTO_REPLY = config.get('AUTO_REPLY', {
 })
 MANUAL_MODE = config.get('MANUAL_MODE', {})
 LOG_CONFIG = config.get('LOG_CONFIG', {})
+# 亦凡/卡密外联：默认全部为空，避免向未知第三方发送订单与回调信息；需自行填写或设环境变量 YIFAN_ORDER_API_URL
 YIFAN_API = config.get('YIFAN_API', {
-    'callback_url': 'http://116.196.116.76/yifan.php',
-    'query_url': 'http://116.196.116.76/yifan.php'
+    'order_api_url': '',
+    'callback_url': '',
+    'query_url': '',
 })
+# 其它可选外联（好评接口、QQ 通知中转）；留空则绝不请求
+EXTERNAL_APIS = config.get('EXTERNAL_APIS', {}) or {}
 _cookies_raw = config.get('COOKIES', [])
 if isinstance(_cookies_raw, list):
     COOKIES_LIST = _cookies_raw

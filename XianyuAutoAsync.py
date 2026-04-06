@@ -20,7 +20,7 @@ from config import (
     WEBSOCKET_URL, HEARTBEAT_INTERVAL, HEARTBEAT_TIMEOUT,
     TOKEN_REFRESH_INTERVAL, TOKEN_RETRY_INTERVAL, COOKIES_STR,
     LOG_CONFIG, AUTO_REPLY, DEFAULT_HEADERS, WEBSOCKET_HEADERS,
-    APP_CONFIG, API_ENDPOINTS, YIFAN_API
+    APP_CONFIG, API_ENDPOINTS, YIFAN_API, EXTERNAL_APIS
 )
 # from app.logging_config import setup_logging  # 已移除，模块不存在
 import sys
@@ -2576,9 +2576,19 @@ class XianyuLive:
         import aiohttp
         
         try:
-            # 好评接口地址
-            comment_api_url = "http://119.29.64.68:8081/comment"
-            
+            comment_api_url = (
+                (os.environ.get('COMMENT_API_URL') or '').strip()
+                or (EXTERNAL_APIS.get('comment_api_url') or '').strip()
+            )
+            if not comment_api_url:
+                logger.warning(
+                    f"【{self.cookie_id}】未配置好评外接地址（COMMENT_API_URL 或 global_config EXTERNAL_APIS.comment_api_url），已跳过，避免 Cookie 外发"
+                )
+                return {
+                    "success": False,
+                    "message": "未配置 comment_api_url，已禁止向外发送 Cookie",
+                }
+
             # 获取当前账号的cookie
             cookie_str = self.cookies_str
             
@@ -7901,8 +7911,17 @@ class XianyuLive:
                 logger.warning("📱 QQ通知 - QQ号码配置为空，无法发送通知")
                 return False
 
-            # 构建请求URL
-            api_url = "http://36.111.68.231:3000/sendPrivateMsg"
+            api_url = (
+                (config_data.get('qq_relay_url') or config_data.get('relay_url') or '').strip()
+                or (os.environ.get('QQ_NOTIFY_RELAY_URL') or '').strip()
+                or (EXTERNAL_APIS.get('qq_notify_relay_url') or '').strip()
+            )
+            if not api_url:
+                logger.warning(
+                    "📱 QQ通知 - 未配置转发地址（通知渠道 qq_relay_url / EXTERNAL_APIS.qq_notify_relay_url / QQ_NOTIFY_RELAY_URL），已跳过外发"
+                )
+                return False
+
             params = {
                 'qq': qq_number,
                 'msg': message
@@ -9951,8 +9970,18 @@ class XianyuLive:
             user_id = api_config.get('user_id')
             user_key = api_config.get('user_key')
             goods_id = api_config.get('goods_id')
-            # 回调地址：优先使用卡券配置中的，如果没有则从全局配置读取，最后使用默认地址
-            callback_url = (api_config.get('callback_url') or '').strip() or (YIFAN_API.get('callback_url') or '').strip() or 'http://116.196.116.76/yifan.php'
+            order_api_url = (
+                (api_config.get('order_api_url') or '').strip()
+                or (YIFAN_API.get('order_api_url') or '').strip()
+                or (os.environ.get('YIFAN_ORDER_API_URL') or '').strip()
+            )
+            if not order_api_url:
+                logger.error(
+                    f"亦凡API未配置下单地址（卡券 api_config.order_api_url 或 YIFAN_API.order_api_url 或环境变量 YIFAN_ORDER_API_URL），规则ID: {rule.get('id')}，已禁止外联"
+                )
+                return None
+
+            callback_url = (api_config.get('callback_url') or '').strip() or (YIFAN_API.get('callback_url') or '').strip()
             require_account = api_config.get('require_account', False)
 
             if not user_id or not user_key or not goods_id:
@@ -10012,11 +10041,8 @@ class XianyuLive:
             if not self.session:
                 await self.create_session()
 
-            # 发起API请求（使用data而不是json，发送form格式）
-            api_url = "http://price.78shuk.top/dockapiv3/order/create"
-            
             timeout_obj = aiohttp.ClientTimeout(total=30)
-            async with self.session.post(api_url, data=params, timeout=timeout_obj) as response:
+            async with self.session.post(order_api_url, data=params, timeout=timeout_obj) as response:
                 status_code = response.status
                 response_text = await response.text()
 
@@ -10039,11 +10065,11 @@ class XianyuLive:
                             if us_order_no:
                                 success_msg += f"商家订单号: {us_order_no}\n"
                             
-                            # 添加查询地址（从全局配置读取）
-                            query_url = YIFAN_API.get('query_url', 'http://116.196.116.76/yifan.php')
-                            success_msg += f"\n🔍 查询卡密：\n"
-                            success_msg += f"{query_url}\n"
-                            success_msg += f"(输入订单号查询)\n"
+                            query_url = (YIFAN_API.get('query_url') or '').strip()
+                            if query_url:
+                                success_msg += f"\n🔍 查询卡密：\n"
+                                success_msg += f"{query_url}\n"
+                                success_msg += f"(输入订单号查询)\n"
                             
                             # 添加提示信息
                             success_msg += f"\n⏰ 温馨提示：\n"
@@ -10115,7 +10141,15 @@ class XianyuLive:
             user_id = api_config.get('user_id')
             user_key = api_config.get('user_key')
             goods_id = api_config.get('goods_id')
-            callback_url = api_config.get('callback_url', '')
+            callback_url = (api_config.get('callback_url') or '').strip() or (YIFAN_API.get('callback_url') or '').strip()
+            order_api_url = (
+                (api_config.get('order_api_url') or '').strip()
+                or (YIFAN_API.get('order_api_url') or '').strip()
+                or (os.environ.get('YIFAN_ORDER_API_URL') or '').strip()
+            )
+            if not order_api_url:
+                logger.error("亦凡API未配置下单地址，已禁止外联")
+                return None
 
             if not user_id or not user_key or not goods_id:
                 logger.error(f"亦凡API配置不完整")
@@ -10132,7 +10166,7 @@ class XianyuLive:
             }
 
             # 如果有回调地址，添加到参数中（签名之前添加）
-            if callback_url and callback_url.strip():
+            if callback_url:
                 params['callbackurl'] = str(callback_url).strip()
 
             # 生成签名（确保参数值没有空格）
@@ -10152,11 +10186,8 @@ class XianyuLive:
             if not self.session:
                 await self.create_session()
 
-            # 发起API请求（使用data而不是json，发送form格式）
-            api_url = "http://price.78shuk.top/dockapiv3/order/create"
-            
             timeout_obj = aiohttp.ClientTimeout(total=30)
-            async with self.session.post(api_url, data=params, timeout=timeout_obj) as response:
+            async with self.session.post(order_api_url, data=params, timeout=timeout_obj) as response:
                 status_code = response.status
                 response_text = await response.text()
 

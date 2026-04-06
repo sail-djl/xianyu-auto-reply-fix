@@ -16934,35 +16934,8 @@ async function getBenefitsInfo() {
         return remoteVersionInfo;
     }
 
-    // 从远程获取权益信息
-    try {
-        const response = await fetch('http://116.196.116.76/version.php', {
-            method: 'GET',
-            headers: {
-                'Accept': 'application/json'
-            }
-        });
-
-        if (!response.ok) {
-            showToast('获取权益信息失败: 网络错误', 'danger');
-            return null;
-        }
-
-        const result = await response.json();
-
-        if (result.error || !result.success) {
-            showToast('获取权益信息失败: ' + (result.message || '未知错误'), 'danger');
-            return null;
-        }
-
-        remoteVersionInfo = result.data;
-        return remoteVersionInfo;
-
-    } catch (error) {
-        console.error('获取权益信息失败:', error);
-        showToast('获取权益信息失败: ' + error.message, 'danger');
-        return null;
-    }
+    // 已禁用向固定第三方请求权益信息；如需远程权益，请自行扩展为可信地址或后端代理
+    return null;
 }
 
 // =============================================================================

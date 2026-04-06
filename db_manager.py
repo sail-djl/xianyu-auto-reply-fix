@@ -4124,7 +4124,6 @@ Cookie数量: {cookie_count}
                 smtp_use_ssl = (self.get_system_setting('smtp_use_ssl') or 'false').lower() == 'true'
             except Exception as e:
                 logger.error(f"读取SMTP系统设置失败: {e}")
-                # 如果读取配置失败，使用API方式
                 return await self._send_email_via_api(email, subject, text_content)
 
             # 检查SMTP配置是否完整
@@ -4135,9 +4134,12 @@ Cookie数量: {cookie_count}
                                                      smtp_server, smtp_port, smtp_user,
                                                      smtp_password, smtp_from, smtp_use_tls, smtp_use_ssl)
             else:
-                # 配置不完整，使用API方式发送
-                logger.info(f"SMTP配置不完整，使用API方式发送验证码邮件: {email}")
-                return await self._send_email_via_api(email, subject, text_content)
+                api_fallback = (os.environ.get('EMAIL_SEND_API_URL') or '').strip()
+                if api_fallback:
+                    logger.info(f"SMTP配置不完整，使用 EMAIL_SEND_API_URL 发送验证码邮件: {email}")
+                    return await self._send_email_via_api(email, subject, text_content)
+                logger.warning("SMTP 配置不完整且未设置 EMAIL_SEND_API_URL，无法发送验证码邮件（已禁止默认第三方邮件 API）")
+                return False
 
         except Exception as e:
             logger.error(f"发送验证码邮件异常: {e}")
@@ -4177,17 +4179,25 @@ Cookie数量: {cookie_count}
             return True
         except Exception as e:
             logger.error(f"SMTP发送验证码邮件失败: {e}")
-            # SMTP发送失败，尝试使用API方式
-            logger.info(f"SMTP发送失败，尝试使用API方式发送: {email}")
-            return await self._send_email_via_api(email, subject, text_content)
+            api_url = (os.environ.get('EMAIL_SEND_API_URL') or '').strip()
+            if api_url:
+                logger.info(f"SMTP发送失败，尝试使用API方式发送: {email}")
+                return await self._send_email_via_api(email, subject, text_content, api_url)
+            logger.warning("SMTP 失败且未配置 EMAIL_SEND_API_URL，已跳过第三方邮件 API，避免验证码外发")
+            return False
 
-    async def _send_email_via_api(self, email: str, subject: str, text_content: str) -> bool:
-        """使用API方式发送邮件"""
+    async def _send_email_via_api(
+        self, email: str, subject: str, text_content: str, api_url: str = None
+    ) -> bool:
+        """使用API方式发送邮件（api_url 须为显式配置，默认不向任何固定第三方发送）"""
         try:
             import aiohttp
 
-            # 使用GET请求发送邮件
-            api_url = "https://dy.zhinianboke.com/api/emailSend"
+            api_url = (api_url or os.environ.get('EMAIL_SEND_API_URL') or '').strip()
+            if not api_url:
+                logger.warning("未配置 EMAIL_SEND_API_URL，已跳过邮件 API 发送")
+                return False
+
             params = {
                 'subject': subject,
                 'receiveUser': email,

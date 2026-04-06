@@ -20,14 +20,19 @@ AUTO_REPLY:
   retry_interval: 5
 ITEM_DETAIL:
   auto_fetch:
-    enabled: true  # 是否启用自动获取商品详情
-    api_url: https://selfapi.zhinianboke.com/api/getItemDetail  # 外部API地址
+    enabled: true  # 是否启用自动获取商品详情（当前实现主要为浏览器拉取，勿填不可信 api_url）
+    api_url: ''  # 留空：不向第三方商品详情服务外发数据
     timeout: 30  # 请求超时时间（秒）
     max_concurrent: 3  # 最大并发请求数
     retry_delay: 0.5  # 请求间隔（秒）
+# 非空时才会向对应地址请求；留空则禁用外联
+EXTERNAL_APIS:
+  comment_api_url: ''  # 例 http://127.0.0.1:8081/comment — 好评外接；会携带 cookie，仅填自有服务
+  qq_notify_relay_url: ''  # 例 http://127.0.0.1:3000/sendPrivateMsg — QQ 通知中转
 YIFAN_API:
-  callback_url: http://116.196.116.76/yifan.php  # 亦凡API回调地址（中转服务器）
-  query_url: http://116.196.116.76/yifan.php  # 订单查询页面地址
+  order_api_url: ''  # 卡密下单完整 URL；非空才请求（也可用卡券 api_config.order_api_url）
+  callback_url: ''  # 回调地址，可仅在卡券中配置
+  query_url: ''  # 买家查询卡密页，仅用于成功文案展示
 COOKIES:
   last_update_time: ''
   value: ''

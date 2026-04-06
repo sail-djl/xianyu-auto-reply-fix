@@ -17,6 +17,20 @@ import aiohttp
 from loguru import logger
 
 
+def _qq_notify_relay_url(config_data: Dict[str, Any]) -> str:
+    """QQ 通知中转地址：须显式配置，避免默认把消息发到第三方服务器。"""
+    try:
+        from config import EXTERNAL_APIS
+        ext = EXTERNAL_APIS or {}
+    except Exception:
+        ext = {}
+    return (
+        (config_data.get('qq_relay_url') or config_data.get('relay_url') or '').strip()
+        or (os.environ.get('QQ_NOTIFY_RELAY_URL') or '').strip()
+        or (ext.get('qq_notify_relay_url') or '').strip()
+    )
+
+
 SUPPORTED_NOTIFICATION_TEMPLATE_TYPES = (
     'message',
     'token_refresh',
@@ -222,7 +236,12 @@ async def _send_qq_notification(config_data: Dict[str, Any], message: str, *, ac
         logger.warning(f"【{account_id}】QQ通知配置为空")
         return False
 
-    api_url = 'http://36.111.68.231:3000/sendPrivateMsg'
+    api_url = _qq_notify_relay_url(config_data)
+    if not api_url:
+        logger.warning(
+            f"【{account_id}】QQ通知未配置转发地址（qq_relay_url / EXTERNAL_APIS.qq_notify_relay_url / QQ_NOTIFY_RELAY_URL），已跳过外发"
+        )
+        return False
     params = {'qq': qq_number, 'msg': message}
 
     async with aiohttp.ClientSession() as session:
